@@ -6,6 +6,7 @@ import hashlib
 import logging
 import uuid
 from datetime import timedelta
+from pathlib import Path
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
@@ -39,17 +40,25 @@ class ModerationService:
         self._publisher = publisher
         self._cooldown = timedelta(hours=config.moderation.rejected_cooldown_hours)
 
-    # --- 5.1 приём мема ---
+    # --- 5.1 приём медиа (фото / видео) ---
 
-    async def handle_photo(self, message: Message) -> None:
-        photo = message.photo
-        if not photo:
+    async def handle_media(self, message: Message) -> None:
+        photo = getattr(message, "photo", None)
+        video = getattr(message, "video", None)
+        if photo:
+            file_id = photo[-1].file_id  # наибольшее разрешение в конце списка
+            ext = "jpg"
+            media_type = "photo"
+        elif video:
+            file_id = video.file_id
+            media_type = "video"
+            ext = await self._guess_ext(file_id, "mp4")
+        else:
             return
-        file_id = photo[-1].file_id  # наибольшее разрешение в конце списка
         author_id = message.from_user.id if message.from_user else None
 
         # скачиваем во временный файл и считаем хэш
-        tmp_path = self._storage.images_dir / f"tmp_{uuid.uuid4().hex}.jpg"
+        tmp_path = self._storage.images_dir / f"tmp_{uuid.uuid4().hex}.{ext}"
         try:
             await self._bot.download(file_id, str(tmp_path))
             image_hash = self._sha256(tmp_path)
@@ -75,13 +84,14 @@ class ModerationService:
             caption=message.caption,
             image_hash=image_hash,
             status=SubmissionStatus.PENDING,
+            media_type=media_type,
             votes={},
             created_at=utcnow(),
             deadline=utcnow() + timedelta(minutes=self._cfg.moderation.timeout_minutes),
             author_id=author_id,
         )
         self._state.add(submission)
-        image_path = self._storage.path_for(submission.id)
+        image_path = self._storage.path_for(submission.id, ext)
         tmp_path.replace(image_path)
         submission.image_path = str(image_path)
         self._save()
@@ -166,9 +176,9 @@ class ModerationService:
             if published:
                 self._storage.delete(submission.image_path)
                 submission.image_path = ""
-                text = "✅ Одобшено и опубликовано"
+                text = "✅ Одобрено и опубликовано"
                 if expired:
-                    text = "✅ Одобшено по истечении времени и опубликовано"
+                    text = "✅ Одобрено по истечении времени и опубликовано"
             else:
                 submission.status = SubmissionStatus.PUBLISH_FAILED
                 text = "⚠️ Одобрено, но публикация не удалась — сообщите админу"
@@ -209,6 +219,15 @@ class ModerationService:
         total_admins = len(self._cfg.telegram.admins)
         voted = len(submission.votes)
         return total_admins > 0 and voted / total_admins * 100 >= self._cfg.moderation.quorum_percent
+
+    async def _guess_ext(self, file_id: str, default: str) -> str:
+        """Расширение видео по file_path из Telegram (fallback — default)."""
+        try:
+            tg_file = await self._bot.get_file(file_id)
+            suffix = Path(tg_file.file_path).suffix.lstrip(".")
+            return suffix or default
+        except Exception:  # noqa: BLE001
+            return default
 
     @staticmethod
     def _sha256(path) -> str:

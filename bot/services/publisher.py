@@ -18,10 +18,13 @@ class PublishService:
         self._chat_id = publish_chat_id
 
     async def publish(self, submission: Submission) -> bool:
-        """Опубликовать изображение. True при успехе."""
+        """Опубликовать медиа (фото или видео). True при успехе."""
         try:
-            await self._bot.send_photo(self._chat_id, submission.file_id)
-            log.info("Submission %d опубликован", submission.id)
+            if submission.media_type == "video":
+                await self._bot.send_video(self._chat_id, submission.file_id)
+            else:
+                await self._bot.send_photo(self._chat_id, submission.file_id)
+            log.info("Submission %d (%s) опубликован", submission.id, submission.media_type)
             return True
         except TelegramAPIError as e:
             log.error("Публикация submission %d не удалась: %s", submission.id, e)

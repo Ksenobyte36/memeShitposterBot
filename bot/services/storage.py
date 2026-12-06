@@ -15,8 +15,8 @@ class StorageService:
         self.images_dir = Path(images_dir)
         self.images_dir.mkdir(parents=True, exist_ok=True)
 
-    def path_for(self, submission_id: int) -> Path:
-        return self.images_dir / f"{submission_id}.jpg"
+    def path_for(self, submission_id: int, ext: str = "jpg") -> Path:
+        return self.images_dir / f"{submission_id}.{ext}"
 
     def delete(self, path: str | Path) -> None:
         if not path or Path(path) == Path("."):

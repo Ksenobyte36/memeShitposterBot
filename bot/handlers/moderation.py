@@ -19,16 +19,17 @@ router = Router(name="moderation")
 def setup(config: Config, moderation: ModerationService) -> Router:
     """Привязать конфиг и сервис к роутеру."""
 
-    @router.message(F.photo)
-    async def on_photo(message: Message) -> None:
+    @router.message(F.photo | F.video)
+    async def on_media(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
             return
         if message.message_thread_id != config.telegram.source_topic_id:
             return
         if not message.from_user:
             return
-        log.info("Мем: msg %s в топике %s", message.message_id, message.message_thread_id)
-        await moderation.handle_photo(message)
+        kind = "фото" if message.photo else "видео"
+        log.info("Медиа (%s): msg %s в топике %s", kind, message.message_id, message.message_thread_id)
+        await moderation.handle_media(message)
 
     @router.callback_query(F.data.startswith(f"{VOTE_PREFIX}:"))
     async def on_vote(callback: CallbackQuery) -> None:

@@ -39,6 +39,7 @@ class Submission:
     deadline: datetime
     author_id: Optional[int] = None
     reply_message_id: Optional[int] = None
+    media_type: str = "photo"  # "photo" | "video"
 
     # --- подсчёт голосов ---
 
@@ -58,6 +59,7 @@ class Submission:
             "message_id": self.message_id,
             "topic_id": self.topic_id,
             "file_id": self.file_id,
+            "media_type": self.media_type,
             "image_path": self.image_path,
             "caption": self.caption,
             "image_hash": self.image_hash,
@@ -76,6 +78,7 @@ class Submission:
             message_id=int(data["message_id"]),
             topic_id=data.get("topic_id"),
             file_id=str(data["file_id"]),
+            media_type=str(data.get("media_type", "photo")),
             image_path=str(data["image_path"]),
             caption=data.get("caption"),
             image_hash=str(data.get("image_hash", "")),

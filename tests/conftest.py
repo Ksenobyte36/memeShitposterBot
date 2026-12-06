@@ -87,6 +87,23 @@ class FakeBot:
         self.sent_photos.append({"chat_id": chat_id, "photo": photo})
         return SimpleMessage(self.next_message_id)
 
+    async def send_video(self, chat_id, video, caption=None):
+        if not self.publish_ok:
+            from aiogram.exceptions import TelegramAPIError
+
+            raise TelegramAPIError(method="sendVideo", message="fail")
+        self.next_message_id += 1
+        self.sent_photos.append({"chat_id": chat_id, "photo": video, "kind": "video"})
+        return SimpleMessage(self.next_message_id)
+
+    async def get_file(self, file_id):
+        return SimpleFile(f"videos/{file_id}.mp4")
+
+    async def download(self, file_id, destination):
+        # пишем фиктивные байты — хэш будет считаться от них
+        with open(destination, "wb") as f:
+            f.write(b"fake-media-bytes")
+
     async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
         self.edited.append({"chat_id": chat_id, "message_id": message_id, "text": text, "markup": reply_markup})
 
@@ -94,6 +111,38 @@ class FakeBot:
 class SimpleMessage:
     def __init__(self, message_id: int):
         self.message_id = message_id
+
+
+class SimpleFile:
+    def __init__(self, file_path: str):
+        self.file_path = file_path
+
+
+class SimplePhoto:
+    def __init__(self, file_id: str):
+        self.file_id = file_id
+
+
+class SimpleVideo:
+    def __init__(self, file_id: str):
+        self.file_id = file_id
+
+
+class FakeMediaMessage:
+    """Сообщение с фото или видео для handle_media."""
+
+    def __init__(self, message_id=1, user_id=999, chat_id=-1001, thread_id=42, photo=None, video=None, caption=None):
+        self.message_id = message_id
+        self.from_user = SimpleUser(user_id)
+        self.photo = photo
+        self.video = video
+        self.caption = caption
+
+        class Chat:
+            id = chat_id
+
+        self.chat = Chat()
+        self.message_thread_id = thread_id
 
 
 class FakeCallback:
