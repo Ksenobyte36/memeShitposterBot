@@ -19,6 +19,7 @@ class PublishService:
 
     async def publish(self, submission: Submission) -> bool:
         """Опубликовать медиа (фото или видео). True при успехе."""
+        log.debug("Публикация submission #%d (%s) в чат %s", submission.id, submission.media_type, self._chat_id)
         try:
             if submission.media_type == "video":
                 await self._bot.send_video(self._chat_id, submission.file_id)

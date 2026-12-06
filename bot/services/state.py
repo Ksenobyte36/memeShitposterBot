@@ -83,15 +83,20 @@ class StateStore:
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
+        log.debug("Состояние сохранено: %d записей, %d статистик", len(self.submissions), len(self.stats))
 
     def _prune(self, older_than: timedelta) -> None:
         """Удалить решённые записи старше заданного возраста."""
         cutoff = utcnow() - older_than
+        removed = 0
         for sid in list(self.submissions):
             sub = self.submissions[sid]
             if sub.status in (SubmissionStatus.EXPIRED, SubmissionStatus.REJECTED):
                 if sub.created_at < cutoff:
                     del self.submissions[sid]
+                    removed += 1
+        if removed:
+            log.info("Prune: удалено устаревших записей: %d", removed)
 
     # --- доступ ---
 

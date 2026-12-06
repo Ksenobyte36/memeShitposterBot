@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import sys
 
 from aiogram import Bot, Dispatcher
@@ -31,6 +32,7 @@ async def recover(moderation: ModerationService) -> None:
     bot = moderation.bot
     chat_id = moderation.config.telegram.source_chat_id
 
+    log.info("Recovery: проверка %d активных голосований", len(state.pending()))
     now = utcnow()
     for submission in state.pending():
         if submission.deadline <= now:
@@ -73,14 +75,37 @@ async def shutdown(moderation: ModerationService) -> None:
     log.info("Shutdown: состояние сохранено")
 
 
-async def main(config_path: str = "config.yaml") -> None:
+def _setup_logging() -> None:
+    level_name = os.getenv("LOG_LEVEL", "INFO").upper()
+    level = getattr(logging, level_name, None)
+    if not isinstance(level, int):
+        level = logging.INFO
     logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        level=level,
+        format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
         stream=sys.stdout,
     )
+    logging.getLogger("aiogram.event").setLevel(logging.WARNING)  # меньше служебного шума
+
+
+async def main(config_path: str = "config.yaml") -> None:
+    _setup_logging()
+    log.info("=== MemeShitposterBot запускается ===")
 
     config: Config = load_config(config_path)
+    log.info(
+        "Конфиг: source_chat=%s, topic=%s, publish_chat=%s, админов=%d, "
+        "quorum=%d%%, timeout=%d мин, cooldown=%d ч, stats каждые %d ч",
+        config.telegram.source_chat_id,
+        config.telegram.source_topic_id,
+        config.telegram.publish_chat_id,
+        len(config.telegram.admins),
+        config.moderation.quorum_percent,
+        config.moderation.timeout_minutes,
+        config.moderation.rejected_cooldown_hours,
+        config.stats.interval_hours,
+    )
 
     bot = Bot(token=config.token, default=DefaultBotProperties())
     storage = StorageService(config.storage.images_dir)
@@ -112,9 +137,14 @@ async def main(config_path: str = "config.yaml") -> None:
 
     try:
         await bot.delete_webhook(drop_pending_updates=True)
-        log.info("Бот запущен (polling)")
+        me = await bot.get_me()
+        log.info("Бот запущен: @%s (id %s), polling", me.username, me.id)
         await dp.start_polling(bot)
+    except Exception:
+        log.exception("Необработанная ошибка в главном цикле")
+        raise
     finally:
+        log.info("Остановка: отмена фоновых задач")
         scheduler_task.cancel()
         if stats_task:
             stats_task.cancel()

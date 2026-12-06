@@ -68,9 +68,16 @@ class ModerationService:
             await self._safe_reply(message, "⚠️ Не удалось скачать изображение")
             return
 
+        log.debug(
+            "Скачано медиа msg=%s: hash=%s…, временный файл %s",
+            message.message_id,
+            image_hash[:8],
+            tmp_path.name,
+        )
+
         # cooldown: уже отклонённый мем
         if image_hash in self._state.rejected_hashes(self._cooldown):
-            log.info("Мем отклонён cooldown-ом (hash %s…)", image_hash[:8])
+            log.info("Мем отклонён cooldown-ом (hash %s…, автор msg=%s)", image_hash[:8], author_id)
             self._storage.delete(tmp_path)
             await self._safe_reply(message, "❌ Этот мем уже отклонён")
             return
@@ -105,6 +112,15 @@ class ModerationService:
         )
         submission.reply_message_id = reply.message_id
         self._save()
+        log.info(
+            "Мем #%d принят: тип=%s, автор=%s, msg=%s, файл=%s, дедлайн=%s UTC",
+            submission.id,
+            media_type,
+            author_id,
+            message.message_id,
+            image_path.name,
+            submission.deadline.strftime("%Y-%m-%d %H:%M"),
+        )
 
     # --- 5.2 голосование ---
 
@@ -114,33 +130,50 @@ class ModerationService:
             _, raw_id, vote = callback.data.split(":")
             submission_id = int(raw_id)
         except (ValueError, AttributeError):
+            log.warning("Некорректный callback_data: %r", callback.data)
             await callback.answer("Некорректная команда")
             return False
 
         if vote not in (VOTE_FOR, VOTE_AGAINST):
+            log.warning("Некорректное значение голоса: %r (callback %r)", vote, callback.data)
             await callback.answer("Некорректный голос")
             return False
 
         user_id = callback.from_user.id if callback.from_user else None
         if user_id not in self._cfg.telegram.admins:
+            log.info("Голос отклонён: user=%s не в списке модераторов (submission #%d)", user_id, submission_id)
             await callback.answer("⛔ Вы не в списке модераторов", show_alert=False)
             return False
 
         submission = self._state.get(submission_id)
         if submission is None or submission.status != SubmissionStatus.PENDING:
+            status_name = submission.status.value if submission else "нет записи"
+            log.debug("Голос отклонён: submission #%d не в статусе pending (%s)", submission_id, status_name)
             await callback.answer("Голосование уже завершено")
             return False
 
         if user_id in submission.votes:
+            log.debug("Голос отклонён: user=%s уже голосовал (submission #%d)", user_id, submission_id)
             await callback.answer("Ваш голос уже учтён")
             return False
 
         submission.votes[user_id] = vote
         self._state.record_stat(user_id, "votes")
         self._save()
+        log.info(
+            "Голос учтён: user=%s → %s (submission #%d, счёт %d:%d, всего голосов %d/%d)",
+            user_id,
+            "за" if vote == VOTE_FOR else "против",
+            submission.id,
+            submission.votes_for,
+            submission.votes_against,
+            len(submission.votes),
+            len(self._cfg.telegram.admins),
+        )
 
         # кворум и решение (ничья решения не даёт — ждём перекоса или дедлайна)
         if self._quorum_reached(submission):
+            log.info("Кворум достигнут для submission #%d (%d:%d)", submission.id, submission.votes_for, submission.votes_against)
             if submission.votes_for > submission.votes_against:
                 await self._decide(submission, SubmissionStatus.APPROVED)
             elif submission.votes_against > submission.votes_for:
@@ -161,6 +194,12 @@ class ModerationService:
                 await self._expire(submission)
 
     async def _expire(self, submission: Submission) -> None:
+        log.info(
+            "Дедлайн истёк: submission #%d (счёт %d:%d)",
+            submission.id,
+            submission.votes_for,
+            submission.votes_against,
+        )
         # ничья (включая 0:0) — в пользу "Смешно"
         if submission.votes_for >= submission.votes_against:
             await self._decide(submission, SubmissionStatus.APPROVED, expired=True)
@@ -173,10 +212,20 @@ class ModerationService:
         submission.status = status
         self._save()
 
+        log.info(
+            "Решение по submission #%d: %s (голоса %d:%d, автор=%s)",
+            submission.id,
+            status.value,
+            submission.votes_for,
+            submission.votes_against,
+            submission.author_id,
+        )
+
         if status == SubmissionStatus.APPROVED:
             published = await self._publisher.publish(submission)
             if published:
                 self._state.record_stat(submission.author_id, "approved")
+                log.debug("Submission #%d: файл %s удалён", submission.id, Path(submission.image_path).name if submission.image_path else "—")
                 self._storage.delete(submission.image_path)
                 submission.image_path = ""
                 text = "✅ Одобрено и опубликовано"
@@ -264,6 +313,8 @@ class ModerationService:
             )
         except TelegramAPIError as e:
             log.warning("Не удалось обновить сообщение голосования %s: %s", submission.reply_message_id, e)
+        else:
+            log.debug("Сообщение голосования %s обновлено (submission #%d)", submission.reply_message_id, submission.id)
 
     async def _safe_reply(self, message: Message, text: str) -> None:
         try:

@@ -23,8 +23,10 @@ def setup(config: Config, moderation: ModerationService, stats: StatsService) ->
     @router.message(F.photo | F.video)
     async def on_media(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
+            log.debug("Пропущено медиа: чат %s != %s", message.chat.id, config.telegram.source_chat_id)
             return
         if message.message_thread_id != config.telegram.source_topic_id:
+            log.debug("Пропущено медиа: топик %s != %s", message.message_thread_id, config.telegram.source_topic_id)
             return
         if not message.from_user:
             return
@@ -40,6 +42,7 @@ def setup(config: Config, moderation: ModerationService, stats: StatsService) ->
     async def on_status(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
             return
+        log.info("Команда /status от user=%s", message.from_user.id if message.from_user else "?")
         pending = moderation.state.pending()
         lines = [f"📊 Ожидают решения: {len(pending)}"]
         for s in pending:
@@ -53,6 +56,7 @@ def setup(config: Config, moderation: ModerationService, stats: StatsService) ->
     async def on_stats(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
             return
+        log.info("Команда /stats от user=%s", message.from_user.id if message.from_user else "?")
         try:
             await stats.send_report(mark_sent=False)  # ручной вызов не сбрасывает таймер автоотчёта
         except Exception:  # noqa: BLE001

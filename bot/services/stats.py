@@ -44,6 +44,7 @@ class StatsService:
     async def send_report(self, mark_sent: bool = True) -> str:
         """Отправить отчёт в админ-чат. mark_sent — сбросить таймер автоотчёта."""
         text = await self.build_report()
+        log.info("Отправка отчёта статистики в чат %s", self._cfg.telegram.source_chat_id)
         await self._bot.send_message(chat_id=self._cfg.telegram.source_chat_id, text=text)
         if mark_sent:
             self._state.stats_last_sent = utcnow()

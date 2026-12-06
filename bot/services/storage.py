@@ -23,8 +23,9 @@ class StorageService:
             return
         try:
             os.remove(Path(path))
+            log.debug("Файл удалён: %s", path)
         except FileNotFoundError:
-            pass
+            log.debug("Файл не найден (уже удалён): %s", path)
         except OSError as e:
             log.warning("Не удалось удалить файл %s: %s", path, e)
 
