@@ -13,7 +13,9 @@ from bot.services.state import StateStore
 from bot.services.storage import StorageService
 
 
-def make_config(tmp_path: Path, admins=(1, 2, 3, 4), timeout_minutes=60, quorum_percent=50, cooldown_hours=168) -> Config:
+def make_config(tmp_path: Path, admins=(1, 2, 3, 4), timeout_minutes=60, quorum_percent=50, cooldown_hours=168, stats_interval_hours=24) -> Config:
+    from bot.config import StatsConfig
+
     return Config(
         token="fake-token",
         telegram=TelegramConfig(
@@ -27,6 +29,7 @@ def make_config(tmp_path: Path, admins=(1, 2, 3, 4), timeout_minutes=60, quorum_
             timeout_minutes=timeout_minutes,
             rejected_cooldown_hours=cooldown_hours,
         ),
+        stats=StatsConfig(interval_hours=stats_interval_hours),
         storage=StorageConfig(
             images_dir=tmp_path / "images",
             state_path=tmp_path / "state.json",
@@ -72,6 +75,7 @@ class FakeBot:
         self.edited: list[dict[str, Any]] = []
         self.next_message_id = 100
         self.publish_ok = publish_ok
+        self.member_names: dict[int, str] = {}
 
     async def send_message(self, chat_id, text, reply_to_message_id=None, reply_markup=None):
         self.next_message_id += 1
@@ -99,6 +103,9 @@ class FakeBot:
     async def get_file(self, file_id):
         return SimpleFile(f"videos/{file_id}.mp4")
 
+    async def get_chat_member(self, chat_id, user_id):
+        return SimpleMember(self.member_names.get(user_id))
+
     async def download(self, file_id, destination):
         # пишем фиктивные байты — хэш будет считаться от них
         with open(destination, "wb") as f:
@@ -116,6 +123,17 @@ class SimpleMessage:
 class SimpleFile:
     def __init__(self, file_path: str):
         self.file_path = file_path
+
+
+class SimpleMember:
+    def __init__(self, full_name: str | None):
+        self.user = SimpleUserWithFull(full_name)
+
+
+class SimpleUserWithFull:
+    def __init__(self, full_name: str | None):
+        self.full_name = full_name
+        self.username = None
 
 
 class SimplePhoto:

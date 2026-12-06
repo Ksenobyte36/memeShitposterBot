@@ -91,6 +91,7 @@ class ModerationService:
             author_id=author_id,
         )
         self._state.add(submission)
+        self._state.record_stat(author_id, "submitted")
         image_path = self._storage.path_for(submission.id, ext)
         tmp_path.replace(image_path)
         submission.image_path = str(image_path)
@@ -135,6 +136,7 @@ class ModerationService:
             return False
 
         submission.votes[user_id] = vote
+        self._state.record_stat(user_id, "votes")
         self._save()
 
         # кворум и решение (ничья решения не даёт — ждём перекоса или дедлайна)
@@ -174,6 +176,7 @@ class ModerationService:
         if status == SubmissionStatus.APPROVED:
             published = await self._publisher.publish(submission)
             if published:
+                self._state.record_stat(submission.author_id, "approved")
                 self._storage.delete(submission.image_path)
                 submission.image_path = ""
                 text = "✅ Одобрено и опубликовано"

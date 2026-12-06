@@ -13,6 +13,9 @@ moderation:
   timeout_minutes: 60                 # срок ожидания решения
   rejected_cooldown_hours: 168        # сколько помнить отклонённые мемы (0 = не помнить)
 
+stats:
+  interval_hours: 24       # периодичность автоотчёта в админ-чат (0 = отключить)
+
 storage:
   images_dir: data/images
   state_path: data/state.json

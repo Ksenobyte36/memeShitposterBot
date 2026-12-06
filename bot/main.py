@@ -13,11 +13,12 @@ from aiogram.exceptions import TelegramAPIError
 from bot.config import Config, load_config
 from bot.handlers import moderation as moderation_handlers
 from bot.keyboards import vote_keyboard
-from bot.scheduler import deadline_loop
+from bot.scheduler import deadline_loop, stats_loop
 from bot.services.moderation import ModerationService
 from bot.services.publisher import PublishService
 from bot.services.state import StateStore
 from bot.services.storage import StorageService
+from bot.services.stats import StatsService
 from bot.models import utcnow
 
 log = logging.getLogger(__name__)
@@ -97,12 +98,17 @@ async def main(config_path: str = "config.yaml") -> None:
         chat = await bot.get_chat(chat_id)
         log.info("%s: %s (id=%s)", label, chat.title, chat.id)
 
+    stats_service = StatsService(bot, config, state)
+
     dp = Dispatcher()
-    dp.include_router(moderation_handlers.setup(config, moderation))
+    dp.include_router(moderation_handlers.setup(config, moderation, stats_service))
 
     await recover(moderation)
 
     scheduler_task = asyncio.create_task(deadline_loop(moderation))
+    stats_task = None
+    if config.stats.interval_hours > 0:
+        stats_task = asyncio.create_task(stats_loop(stats_service))
 
     try:
         await bot.delete_webhook(drop_pending_updates=True)
@@ -110,6 +116,8 @@ async def main(config_path: str = "config.yaml") -> None:
         await dp.start_polling(bot)
     finally:
         scheduler_task.cancel()
+        if stats_task:
+            stats_task.cancel()
         await shutdown(moderation)
         await bot.session.close()
 

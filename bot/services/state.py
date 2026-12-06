@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -14,6 +14,7 @@ from bot.models import Submission, SubmissionStatus, utcnow
 log = logging.getLogger(__name__)
 
 STATE_VERSION = 1
+STAT_FIELDS = ("submitted", "approved", "votes")
 
 
 class StateStore:
@@ -27,6 +28,9 @@ class StateStore:
         self.path = Path(path)
         self.submissions: dict[int, Submission] = {}
         self.next_id: int = 1
+        self.stats: dict[int, dict[str, int]] = {}  # user_id -> {submitted, approved, votes}
+        self.usernames: dict[int, str] = {}  # user_id -> имя (кэш)
+        self.stats_last_sent: Optional[datetime] = None
 
     # --- загрузка / сохранение ---
 
@@ -42,6 +46,13 @@ class StateStore:
                 int(k): Submission.from_dict(v)
                 for k, v in (data.get("submissions") or {}).items()
             }
+            self.stats = {
+                int(uid): {f: int(vals.get(f, 0)) for f in STAT_FIELDS}
+                for uid, vals in (data.get("user_stats") or {}).items()
+            }
+            self.usernames = {int(uid): str(name) for uid, name in (data.get("usernames") or {}).items()}
+            last_sent = data.get("stats_last_sent")
+            self.stats_last_sent = datetime.fromisoformat(last_sent) if last_sent else None
             log.info("Состояние загружено: %d записей", len(self.submissions))
         except Exception as e:  # noqa: BLE001
             broken = self.path.with_suffix(".json.broken")
@@ -61,6 +72,9 @@ class StateStore:
             "version": STATE_VERSION,
             "next_id": self.next_id,
             "submissions": {str(k): v.to_dict() for k, v in self.submissions.items()},
+            "user_stats": {str(uid): vals for uid, vals in self.stats.items()},
+            "usernames": {str(uid): name for uid, name in self.usernames.items()},
+            "stats_last_sent": self.stats_last_sent.isoformat() if self.stats_last_sent else None,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".json.tmp")
@@ -95,6 +109,21 @@ class StateStore:
 
     def iter_all(self) -> Iterator[Submission]:
         return iter(self.submissions.values())
+
+    # --- накопительная статистика ---
+
+    def record_stat(self, user_id: Optional[int], field: str) -> None:
+        """Инкремент счётчика статистики (submitted / approved / votes)."""
+        if user_id is None or field not in STAT_FIELDS:
+            return
+        entry = self.stats.setdefault(user_id, {f: 0 for f in STAT_FIELDS})
+        entry[field] += 1
+
+    def get_user_stats(self, user_id: int) -> dict[str, int]:
+        return dict(self.stats.get(user_id) or {f: 0 for f in STAT_FIELDS})
+
+    def all_stat_user_ids(self) -> set[int]:
+        return set(self.stats)
 
     def rejected_hashes(self, cooldown: timedelta) -> set[str]:
         """Хэши отклонённых мемов, актуальных в рамках cooldown."""

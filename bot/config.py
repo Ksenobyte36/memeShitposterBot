@@ -29,6 +29,11 @@ class ModerationConfig:
 
 
 @dataclass(frozen=True)
+class StatsConfig:
+    interval_hours: int = 24  # 0 = отключить автоотчёты
+
+
+@dataclass(frozen=True)
 class StorageConfig:
     images_dir: Path = Path("data/images")
     state_path: Path = Path("data/state.json")
@@ -39,6 +44,7 @@ class Config:
     token: str
     telegram: TelegramConfig
     moderation: ModerationConfig
+    stats: StatsConfig
     storage: StorageConfig
 
 
@@ -86,10 +92,21 @@ def load_config(config_path: str | Path = "config.yaml") -> Config:
     if moderation.timeout_minutes <= 0:
         raise ConfigError("timeout_minutes должен быть > 0")
 
+    stats_raw = raw.get("stats") or {}
+    stats = StatsConfig(interval_hours=int(stats_raw.get("interval_hours", 24)))
+    if stats.interval_hours < 0:
+        raise ConfigError("stats.interval_hours должен быть >= 0")
+
     st = raw.get("storage") or {}
     storage = StorageConfig(
         images_dir=Path(st.get("images_dir", "data/images")),
         state_path=Path(st.get("state_path", "data/state.json")),
     )
 
-    return Config(token=token, telegram=telegram, moderation=moderation, storage=storage)
+    return Config(
+        token=token,
+        telegram=telegram,
+        moderation=moderation,
+        stats=stats,
+        storage=storage,
+    )

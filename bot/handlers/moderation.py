@@ -10,14 +10,15 @@ from aiogram.types import CallbackQuery, Message
 
 from bot.config import Config
 from bot.services.moderation import VOTE_PREFIX, ModerationService
+from bot.services.stats import StatsService
 
 log = logging.getLogger(__name__)
 
 router = Router(name="moderation")
 
 
-def setup(config: Config, moderation: ModerationService) -> Router:
-    """Привязать конфиг и сервис к роутеру."""
+def setup(config: Config, moderation: ModerationService, stats: StatsService) -> Router:
+    """Привязать конфиг и сервисы к роутеру."""
 
     @router.message(F.photo | F.video)
     async def on_media(message: Message) -> None:
@@ -47,5 +48,15 @@ def setup(config: Config, moderation: ModerationService) -> Router:
                 f"дедлайн {s.deadline.strftime('%H:%M')} UTC"
             )
         await message.answer("\n".join(lines))
+
+    @router.message(Command("stats"))
+    async def on_stats(message: Message) -> None:
+        if message.chat.id != config.telegram.source_chat_id:
+            return
+        try:
+            await stats.send_report(mark_sent=False)  # ручной вызов не сбрасывает таймер автоотчёта
+        except Exception:  # noqa: BLE001
+            log.exception("Не удалось отправить статистику")
+            await message.answer("⚠️ Не удалось сформировать статистику")
 
     return router
