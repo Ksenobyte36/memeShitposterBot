@@ -1,0 +1,18 @@
+# Скопируйте в config.yaml и заполните реальными id.
+# Id чатов/топика/участников см. в README.
+telegram:
+  source_chat_id: -1001234567890      # чат "админов" (модерация)
+  source_topic_id: 1                  # id топика в этом чате
+  publish_chat_id: -1009876543210     # публичная группа для публикации
+  admins:                             # user_id участников модерации
+    - 123456789
+    - 987654321
+
+moderation:
+  quorum_percent: 50                  # >= 50% списка проголосовало — решение принято
+  timeout_minutes: 60                 # срок ожидания решения
+  rejected_cooldown_hours: 168        # сколько помнить отклонённые мемы (0 = не помнить)
+
+storage:
+  images_dir: data/images
+  state_path: data/state.json

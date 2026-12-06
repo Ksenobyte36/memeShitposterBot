@@ -1,0 +1,9 @@
+services:
+  bot:
+    build: .
+    container_name: memeshiposterbot
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml:ro
+    restart: unless-stopped
