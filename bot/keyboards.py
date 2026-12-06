@@ -18,13 +18,9 @@ def vote_keyboard(submission_id: int) -> InlineKeyboardMarkup:
     )
 
 
-def disabled_keyboard() -> InlineKeyboardMarkup:
-    """Кнопки без callback_data — неактивны."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(text="✅ Смешно"),
-                InlineKeyboardButton(text="❌ Не смешно"),
-            ]
-        ]
-    )
+def empty_keyboard() -> InlineKeyboardMarkup:
+    """Пустая клавиатура — очищает кнопки после принятия решения.
+
+    (Кнопки без callback_data Telegram не принимает — "Text buttons are not allowed".)
+    """
+    return InlineKeyboardMarkup(inline_keyboard=[])

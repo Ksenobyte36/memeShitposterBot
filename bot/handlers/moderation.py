@@ -23,11 +23,11 @@ def setup(config: Config, moderation: ModerationService) -> Router:
     async def on_photo(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
             return
-        if message.thread_id != config.telegram.source_topic_id:
+        if message.message_thread_id != config.telegram.source_topic_id:
             return
         if not message.from_user:
             return
-        log.info("Мем: msg %s в топике %s", message.message_id, message.thread_id)
+        log.info("Мем: msg %s в топике %s", message.message_id, message.message_thread_id)
         await moderation.handle_photo(message)
 
     @router.callback_query(F.data.startswith(f"{VOTE_PREFIX}:"))

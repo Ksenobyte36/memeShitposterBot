@@ -12,7 +12,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
 
 from bot.config import Config
-from bot.keyboards import disabled_keyboard, vote_keyboard
+from bot.keyboards import empty_keyboard, vote_keyboard
 from bot.models import VOTE_AGAINST, VOTE_FOR, Submission, SubmissionStatus, utcnow
 from bot.services.publisher import PublishService
 from bot.services.state import StateStore
@@ -69,7 +69,7 @@ class ModerationService:
         submission = Submission(
             id=0,  # назначит StateStore.add
             message_id=message.message_id,
-            topic_id=message.thread_id,
+            topic_id=message.message_thread_id,
             file_id=file_id,
             image_path="",
             caption=message.caption,
@@ -232,7 +232,7 @@ class ModerationService:
     async def _edit_vote_message(self, submission: Submission, text: str | None = None) -> None:
         if not submission.reply_message_id:
             return
-        markup = vote_keyboard(submission.id) if submission.status == SubmissionStatus.PENDING else disabled_keyboard()
+        markup = vote_keyboard(submission.id) if submission.status == SubmissionStatus.PENDING else empty_keyboard()
         try:
             await self._bot.edit_message_text(
                 chat_id=self._cfg.telegram.source_chat_id,
