@@ -39,7 +39,7 @@ class Submission:
     deadline: datetime
     author_id: Optional[int] = None
     reply_message_id: Optional[int] = None
-    media_type: str = "photo"  # "photo" | "video"
+    media_type: str = "photo"  # "photo" | "video" | "animation"
 
     # --- подсчёт голосов ---
 

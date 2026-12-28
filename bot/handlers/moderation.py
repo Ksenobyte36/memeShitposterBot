@@ -20,7 +20,7 @@ router = Router(name="moderation")
 def setup(config: Config, moderation: ModerationService, stats: StatsService) -> Router:
     """Привязать конфиг и сервисы к роутеру."""
 
-    @router.message(F.photo | F.video)
+    @router.message(F.photo | F.video | F.animation)
     async def on_media(message: Message) -> None:
         if message.chat.id != config.telegram.source_chat_id:
             log.debug("Пропущено медиа: чат %s != %s", message.chat.id, config.telegram.source_chat_id)
@@ -30,7 +30,7 @@ def setup(config: Config, moderation: ModerationService, stats: StatsService) ->
             return
         if not message.from_user:
             return
-        kind = "фото" if message.photo else "видео"
+        kind = "фото" if message.photo else ("видео" if message.video else "гифка")
         log.info("Медиа (%s): msg %s в топике %s", kind, message.message_id, message.message_thread_id)
         await moderation.handle_media(message)
 

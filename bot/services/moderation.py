@@ -40,11 +40,12 @@ class ModerationService:
         self._publisher = publisher
         self._cooldown = timedelta(hours=config.moderation.rejected_cooldown_hours)
 
-    # --- 5.1 приём медиа (фото / видео) ---
+    # --- 5.1 приём медиа (фото / видео / гифки-анимации) ---
 
     async def handle_media(self, message: Message) -> None:
         photo = getattr(message, "photo", None)
         video = getattr(message, "video", None)
+        animation = getattr(message, "animation", None)
         if photo:
             file_id = photo[-1].file_id  # наибольшее разрешение в конце списка
             ext = "jpg"
@@ -52,6 +53,11 @@ class ModerationService:
         elif video:
             file_id = video.file_id
             media_type = "video"
+            ext = await self._guess_ext(file_id, "mp4")
+        elif animation:
+            file_id = animation.file_id
+            media_type = "animation"
+            # Telegram отдаёт анимации как .mp4, но старые gif могут прийти .gif
             ext = await self._guess_ext(file_id, "mp4")
         else:
             return

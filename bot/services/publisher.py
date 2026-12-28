@@ -23,6 +23,8 @@ class PublishService:
         try:
             if submission.media_type == "video":
                 await self._bot.send_video(self._chat_id, submission.file_id)
+            elif submission.media_type == "animation":
+                await self._bot.send_animation(self._chat_id, submission.file_id)
             else:
                 await self._bot.send_photo(self._chat_id, submission.file_id)
             log.info("Submission %d (%s) опубликован", submission.id, submission.media_type)
