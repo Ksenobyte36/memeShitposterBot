@@ -47,6 +47,50 @@ pip install -r requirements.txt
 python -m bot.main
 ```
 
+## Автодеплой (GitHub Actions → сервер, tmux, без registry)
+
+Деплой не использует container registry: на сервере образ собирается локально
+(`docker compose build`), а бот работает в detached tmux-сессии — переживает
+отключение SSH, логи доступны через `tmux attach`.
+
+### Workflow'ы
+
+- `.github/workflows/ci.yml` — тесты + проверка сборки Dockerfile (push / PR в `main`);
+- `.github/workflows/deploy.yml` — push в `main`: сначала тесты, затем деплой на сервер по SSH.
+  Можно запустить вручную через **Actions → Deploy → Run workflow**.
+
+### Разовая настройка сервера
+
+Нужны установленные `docker` (с compose) и `tmux`.
+
+```bash
+git clone https://github.com/Ksenobyte36/memeShitposterBot.git ~/memeShitposterBot
+cd ~/memeShitposterBot
+cp .env.example .env   # вписать BOT_TOKEN
+# config.yaml положить вручную (в git не хранится)
+```
+
+### GitHub Secrets
+
+| Secret | Назначение |
+|---|---|
+| `DEPLOY_HOST` | адрес сервера |
+| `DEPLOY_USER` | SSH-пользователь |
+| `DEPLOY_SSH_KEY` | приватный ключ (публичный — в `~/.ssh/authorized_keys` сервера) |
+| `DEPLOY_PATH` *(опц.)* | каталог репозитория на сервере, по умолчанию `~/memeShitposterBot` |
+
+### Управление на сервере
+
+```bash
+bash scripts/tmux-bot.sh status    # статус сессии и контейнера
+bash scripts/tmux-bot.sh logs      # подключиться к логам (отключение: Ctrl-b d)
+bash scripts/tmux-bot.sh restart   # перезапуск
+bash scripts/deploy.sh             # ручной деплой: git pull → build → рестарт
+```
+
+Имя tmux-сессии (`TMUX_SESSION`, по умолчанию `memebot`) и каталог (`APP_DIR`)
+переопределяются переменными окружения.
+
 ## Данные
 
 - `data/state.json` — состояние голосований (переживает перезапуск);

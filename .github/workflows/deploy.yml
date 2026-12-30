@@ -1,0 +1,48 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Не запускать параллельные деплои, но не обрывать идущий.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Тесты перед деплоем
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Установка зависимостей
+        run: pip install -r requirements-dev.txt
+
+      - name: pytest
+        run: pytest
+
+  deploy:
+    name: Деплой на сервер (tmux, без registry)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Деплой по SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_PATH,DEPLOY_BRANCH
+          script_stop: true
+          script: |
+            export APP_DIR="${DEPLOY_PATH:-$HOME/memeShitposterBot}"
+            export DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
+            cd "$APP_DIR" || { echo "ERROR: каталог $APP_DIR не найден"; exit 1; }
+            bash scripts/deploy.sh
