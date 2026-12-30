@@ -32,6 +32,11 @@ jobs:
     name: Деплой на сервер (tmux, без registry)
     needs: test
     runs-on: ubuntu-latest
+    env:
+      # Секреты нужно явно замапить в переменные окружения раннера,
+      # иначе `envs:` ниже пробросит пустые значения и секреты не доедут.
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_BRANCH: ${{ secrets.DEPLOY_BRANCH }}
     steps:
       - name: Деплой по SSH
         uses: appleboy/ssh-action@v1.0.3
